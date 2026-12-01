@@ -84,3 +84,15 @@ def test_buttons_and_dpad(monkeypatch):
     s = Pad().read()
     assert s.buttons["Start"] and not s.buttons["Home"]
     assert s.dpad == (1, -1)
+
+
+def test_buzz_rumbles_each_pulse(monkeypatch):
+    js = FakeJoystick()
+    use(monkeypatch, js)
+    Pad().buzz(pulses=2, sleep=lambda s: None)
+    assert js.rumbles == [(0.6, 0.6, 0), (0.6, 0.6, 0)]
+
+
+def test_buzz_when_disconnected_does_nothing(monkeypatch):
+    use(monkeypatch)
+    Pad(wait=False).buzz(sleep=lambda s: None)  # no pad: no error

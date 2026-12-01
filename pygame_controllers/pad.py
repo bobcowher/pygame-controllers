@@ -140,6 +140,23 @@ class Pad:
         """Forget presses not yet taken, e.g. ones made while the program was busy."""
         self.presses.clear()
 
+    def buzz(self, pulses=1, length=1, strength=0.6, seconds=0.25, sleep=time.sleep):
+        """Rumble the pad: `pulses` buzzes of `length` x `seconds` each. Does
+        nothing without a pad, or on a pad that can't rumble."""
+        for _ in range(pulses):
+            if not self.connected:
+                return
+            self.joystick.rumble(strength, strength, 0)
+            sleep(seconds * length)
+            self.joystick.stop_rumble()
+            sleep(seconds)
+
+    def wait_for_release(self):
+        """Block until nothing is held, so the next step starts clean."""
+        while self.connected and any(self.joystick.get_button(i) for i in range(self.joystick.get_numbuttons())):
+            pygame.event.pump()
+            time.sleep(0.05)
+
     def _handle_events(self):
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
