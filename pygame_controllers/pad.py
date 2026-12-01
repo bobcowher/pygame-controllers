@@ -137,7 +137,12 @@ class Pad:
         return False
 
     def clear_presses(self):
-        """Forget presses not yet taken, e.g. ones made while the program was busy."""
+        """Forget presses not yet taken, e.g. ones made while the program was busy.
+
+        Those may still be in pygame's queue, so drain it first (QUIT and
+        unplugging are still noticed).
+        """
+        self._handle_events()
         self.presses.clear()
 
     def buzz(self, pulses=1, length=1, strength=0.6, seconds=0.25, sleep=time.sleep):

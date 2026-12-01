@@ -113,3 +113,20 @@ def test_fallback_retry_without_hotplug_event(monkeypatch):
     assert fake.joystick_inits == inits   # no re-init before retry_interval
     clock.now = 5.5
     assert pad.read().connected is True
+
+
+def test_clear_presses_drops_presses_still_queued(monkeypatch):
+    # Presses made while the program was busy are still in pygame's queue
+    fake, pad = setup(monkeypatch, FakeJoystick())
+    pad.read()
+    fake.post(fake.JOYBUTTONDOWN, instance_id=0, button=8)
+    pad.clear_presses()
+    pad.read()
+    assert not pad.pressed("Back")
+
+
+def test_clear_presses_keeps_quit(monkeypatch):
+    fake, pad = setup(monkeypatch, FakeJoystick())
+    fake.post(fake.QUIT)
+    pad.clear_presses()
+    assert pad.quit_requested
