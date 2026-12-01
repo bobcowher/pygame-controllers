@@ -25,10 +25,16 @@ def _merge(base, override):
 class Pad:
     """One gamepad, read by name. Reports input only; the project owns its loop."""
 
-    def __init__(self, mapping=None, deadzone=0.15, wait=True, timeout=None, retry_interval=5):
+    def __init__(self, mapping=None, deadzone=0.15, wait=True, timeout=None, retry_interval=5,
+                 clock=time.monotonic):
         self.mapping = mapping
         self.deadzone = deadzone
         self.retry_interval = retry_interval
+        self.clock = clock
+        self.last_retry = clock()
+
+        self.presses = set()         # button names pressed since pressed() last took them
+        self.quit_requested = False  # SDL turns SIGTERM/SIGINT (Ctrl-C) into QUIT
 
         self.joystick = None
         self.table = None
@@ -55,10 +61,15 @@ class Pad:
             print(f"No gamepad found. Retrying in {self.retry_interval}s...")
             time.sleep(self.retry_interval)
 
-    def _try_connect(self, raise_unknown):
-        """Open the first pad if there is one we know. True if connected."""
-        pygame.joystick.quit()
-        pygame.joystick.init()
+    def _try_connect(self, raise_unknown, reinit=True):
+        """Open the first pad if there is one we know. True if connected.
+
+        reinit restarts pygame's joystick module so it rescans for pads; not
+        needed when pygame has just told us a pad was added.
+        """
+        if reinit:
+            pygame.joystick.quit()
+            pygame.joystick.init()
         if pygame.joystick.get_count() == 0:
             return False
         joystick = pygame.joystick.Joystick(0)
@@ -79,7 +90,16 @@ class Pad:
         return True
 
     def read(self):
-        """A State snapshot of the pad."""
+        """A State snapshot of the pad. Never blocks, connected or not.
+
+        Drains pygame's event queue: button presses (for pressed()), QUIT, and
+        pads being unplugged and plugged back in.
+        """
+        self._handle_events()
+        if not self.connected and self.clock() - self.last_retry >= self.retry_interval:
+            # Fallback in case no "added" event arrives: a rescan every few seconds
+            self.last_retry = self.clock()
+            self._try_connect(raise_unknown=False)
         if not self.connected:
             return State(connected=False)
 
@@ -108,6 +128,36 @@ class Pad:
             dpad = tuple(self.joystick.get_hat(self.table["hat"]))
 
         return State(**sticks, buttons=buttons, dpad=dpad, connected=True, ready=self.armed)
+
+    def pressed(self, name):
+        """True once per press of a button, even a tap shorter than one loop."""
+        if name in self.presses:
+            self.presses.discard(name)
+            return True
+        return False
+
+    def clear_presses(self):
+        """Forget presses not yet taken, e.g. ones made while the program was busy."""
+        self.presses.clear()
+
+    def _handle_events(self):
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                self.quit_requested = True
+            elif event.type == pygame.JOYBUTTONDOWN and self._is_ours(event):
+                for name, number in self.table["buttons"].items():
+                    if number == event.button:
+                        self.presses.add(name)
+            elif event.type == pygame.JOYDEVICEREMOVED and self._is_ours(event):
+                print(f"Gamepad disconnected: {self.name}")
+                self.joystick = None
+                self.presses.clear()
+                self.last_retry = self.clock()
+            elif event.type == pygame.JOYDEVICEADDED and not self.connected:
+                self._try_connect(raise_unknown=False, reinit=False)
+
+    def _is_ours(self, event):
+        return self.connected and event.instance_id == self.joystick.get_instance_id()
 
     def _apply_deadzone(self, value):
         """Zero inside the deadzone, then stretch the rest back to the full -1..1."""
