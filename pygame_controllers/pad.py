@@ -5,6 +5,8 @@ import pygame
 from .pads import BUTTONS, PADS
 from .state import State
 
+TRIGGER_HELD = 0.0  # a trigger axis runs -1 (rest) to 1 (pulled); past halfway counts as held
+
 
 class UnknownPad(Exception):
     pass
@@ -12,10 +14,11 @@ class UnknownPad(Exception):
 
 def _merge(base, override):
     """A pad table with override on top: button/axis numbers merge, the rest replaces."""
-    merged = {"buttons": {}, "axes": {}, "invert": [], "hat": None}
+    merged = {"buttons": {}, "axes": {}, "triggers": {}, "invert": [], "hat": None}
     for table in (base or {}), (override or {}):
         merged["buttons"].update(table.get("buttons", {}))
         merged["axes"].update(table.get("axes", {}))
+        merged["triggers"].update(table.get("triggers", {}))
         for key in ("invert", "hat"):
             if key in table:
                 merged[key] = table[key]
@@ -34,6 +37,7 @@ class Pad:
         self.last_retry = clock()
 
         self.presses = set()         # button names pressed since pressed() last took them
+        self._triggers_held = set()  # trigger axes past halfway, so a pull is one press
         self.quit_requested = False  # SDL turns SIGTERM/SIGINT (Ctrl-C) into QUIT
 
         self.joystick = None
@@ -122,6 +126,8 @@ class Pad:
         buttons = {name: False for name in BUTTONS}
         for name, number in self.table["buttons"].items():
             buttons[name] = bool(self.joystick.get_button(number))
+        for name, axis in self.table["triggers"].items():
+            buttons[name] = self.joystick.get_axis(axis) > TRIGGER_HELD
 
         dpad = (0, 0)
         if self.table["hat"] is not None:
@@ -170,10 +176,18 @@ class Pad:
                 for name, number in self.table["buttons"].items():
                     if number == event.button:
                         self.presses.add(name)
+            elif event.type == pygame.JOYAXISMOTION and self._is_ours(event):
+                for name, axis in self.table["triggers"].items():
+                    if axis == event.axis:
+                        held = event.value > TRIGGER_HELD
+                        if held and name not in self._triggers_held:
+                            self.presses.add(name)
+                        (self._triggers_held.add if held else self._triggers_held.discard)(name)
             elif event.type == pygame.JOYDEVICEREMOVED and self._is_ours(event):
                 print(f"Gamepad disconnected: {self.name}")
                 self.joystick = None
                 self.presses.clear()
+                self._triggers_held.clear()
                 self.last_retry = self.clock()
             elif event.type == pygame.JOYDEVICEADDED and not self.connected:
                 self._try_connect(raise_unknown=False, reinit=False)

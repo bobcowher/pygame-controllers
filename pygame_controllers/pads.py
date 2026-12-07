@@ -3,6 +3,8 @@
 Names follow position, not the printed label: "A" is always the bottom face
 button, so swapping pads changes nothing in project code. Sticks are listed
 in "invert" when pygame reports them backwards from right/up positive.
+Analog triggers that pygame reports as axes (resting at -1) go in "triggers":
+they read as held past halfway, so project code still sees buttons["LT"].
 
 To add a pad: run `python -m pygame_controllers.debug`, press everything, and
 copy the numbers into a new entry (or pass them to Pad(mapping=...)).
@@ -32,6 +34,17 @@ PADS = {
                     "Back": 9, "Start": 10},
         "axes": {"left_x": 0, "left_y": 1, "right_x": 2, "right_y": 3},
         "invert": ["left_y", "right_y"],  # franka: up reads negative on both sticks
+        "hat": 0,
+    },
+    # The same 8BitDo Ultimate in XInput mode (on its 2.4G dongle, Linux xpad
+    # driver). Numbers follow xpad's fixed order, not yet measured: confirm with
+    # `python -m pygame_controllers.debug`. Triggers are analog axes here.
+    "8BitDo Ultimate Wireless / Pro 2 Wired Controller": {
+        "buttons": {"A": 0, "B": 1, "X": 2, "Y": 3, "LB": 4, "RB": 5,
+                    "Back": 6, "Start": 7, "Home": 8, "LS": 9, "RS": 10},
+        "axes": {"left_x": 0, "left_y": 1, "right_x": 3, "right_y": 4},
+        "triggers": {"LT": 2, "RT": 5},
+        "invert": ["left_y", "right_y"],
         "hat": 0,
     },
 }

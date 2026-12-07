@@ -96,3 +96,49 @@ def test_buzz_rumbles_each_pulse(monkeypatch):
 def test_buzz_when_disconnected_does_nothing(monkeypatch):
     use(monkeypatch)
     Pad(wait=False).buzz(sleep=lambda s: None)  # no pad: no error
+
+
+XINPUT = "8BitDo Ultimate Wireless / Pro 2 Wired Controller"
+
+
+def xinput_pad(lt=-1.0, rt=-1.0):
+    # XInput layout: sticks on 0, 1, 3, 4; triggers on 2 (LT) and 5 (RT), resting at -1
+    return FakeJoystick(name=XINPUT, axes=[0.0, 0.0, lt, 0.0, 0.0, rt], buttons=[0] * 11)
+
+
+def test_trigger_axes_read_as_buttons_past_halfway(monkeypatch):
+    js = xinput_pad()
+    use(monkeypatch, js)
+    pad = Pad()
+    s = pad.read()
+    assert not s.buttons["LT"] and not s.buttons["RT"]
+    js.axes[5] = 0.2   # RT pulled a bit over halfway
+    js.axes[2] = -0.2  # LT a bit under
+    s = pad.read()
+    assert s.buttons["RT"] and not s.buttons["LT"]
+
+
+def test_resting_triggers_do_not_hold_off_the_sticks(monkeypatch):
+    use(monkeypatch, xinput_pad())
+    assert Pad().read().ready  # triggers rest at -1; only the sticks have to center
+
+
+def test_trigger_pull_counts_as_a_press(monkeypatch):
+    js = xinput_pad()
+    fake = use(monkeypatch, js)
+    pad = Pad()
+    fake.post(fake.JOYAXISMOTION, instance_id=0, axis=5, value=0.9)
+    fake.post(fake.JOYAXISMOTION, instance_id=0, axis=5, value=1.0)  # still held: no second press
+    pad.read()
+    assert pad.pressed("RT") and not pad.pressed("RT")
+    fake.post(fake.JOYAXISMOTION, instance_id=0, axis=5, value=-1.0)
+    fake.post(fake.JOYAXISMOTION, instance_id=0, axis=5, value=0.5)
+    pad.read()
+    assert pad.pressed("RT")
+
+
+def test_override_can_add_trigger_axes(monkeypatch):
+    js = FakeJoystick(name="Mystery", axes=[0.0, 0.0, 0.0, 0.0, 1.0])
+    use(monkeypatch, js)
+    pad = Pad(mapping={**MYSTERY, "triggers": {"RT": 4}})
+    assert pad.read().buttons["RT"]

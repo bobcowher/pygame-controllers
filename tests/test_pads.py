@@ -23,3 +23,15 @@ def test_state_defaults():
     assert (s.left_x, s.left_y, s.right_x, s.right_y) == (0, 0, 0, 0)
     assert s.dpad == (0, 0)
     assert s.connected is True and s.ready is False
+
+
+def test_every_pad_triggers_use_known_names():
+    for name, pad in PADS.items():
+        assert set(pad.get("triggers", {})) <= set(BUTTONS), name
+
+
+def test_8bitdo_xinput_mode_is_known_with_trigger_axes():
+    pad = PADS["8BitDo Ultimate Wireless / Pro 2 Wired Controller"]
+    assert pad["triggers"] == {"LT": 2, "RT": 5}
+    assert "LT" not in pad["buttons"] and "RT" not in pad["buttons"]
+    assert (pad["buttons"]["Back"], pad["buttons"]["Start"]) == (6, 7)
